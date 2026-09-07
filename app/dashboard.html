@@ -984,23 +984,38 @@ function loadExpenses() {
     const items = groups[key];
     const label = formatDayDate(items[0].created_at);
     html += `<div class="date-group"><div class="date-label">${escHtml(label)}</div>`;
+    // Sub-group by currency
+    const byCur = {};
     items.forEach(e => {
-      const isIncome = (e.category || '') === 'income';
-      const icon = getItemIcon(e.description, e.category);
-      const title = (e.description || e.category || '').split('(')[0].trim();
-      const amtClass = isIncome ? 'green' : 'red';
-      const iconClass = isIncome ? 'income' : 'expense';
-      const meta = formatTime(e.created_at);
-      html += `
-        <div class="item" data-id="${e.id}">
-          <div class="item-icon ${iconClass}">${icon}</div>
-          <div class="item-body">
-            <div class="item-title">${escHtml(title)}</div>
-            <div class="item-meta">${escHtml(meta)}</div>
-          </div>
-          <div class="item-amount ${amtClass}">${isIncome ? '+' : '-'}${formatAmount(e.amount, e.currency)}</div>
-          <button class="item-delete" onclick="deleteExpense(${e.id})" title="${t('delete_confirm')}">✕</button>
-        </div>`;
+      const cur = (e.currency || '').toUpperCase() || '?';
+      if (!byCur[cur]) byCur[cur] = [];
+      byCur[cur].push(e);
+    });
+    const curKeys = Object.keys(byCur).sort();
+    curKeys.forEach(cur => {
+      const curItems = byCur[cur];
+      if (curKeys.length > 1) {
+        const sym = currencySym(cur);
+        html += `<div style="font-size:11px;color:var(--text3);padding:4px 14px;margin-top:${cur === curKeys[0] ? 0 : 8}px">${sym ? sym + ' ' : ''}${cur}</div>`;
+      }
+      curItems.forEach(e => {
+        const isIncome = (e.category || '') === 'income';
+        const icon = getItemIcon(e.description, e.category);
+        const title = (e.description || e.category || '').split('(')[0].trim();
+        const amtClass = isIncome ? 'green' : 'red';
+        const iconClass = isIncome ? 'income' : 'expense';
+        const meta = formatTime(e.created_at);
+        html += `
+          <div class="item" data-id="${e.id}">
+            <div class="item-icon ${iconClass}">${icon}</div>
+            <div class="item-body">
+              <div class="item-title">${escHtml(title)}</div>
+              <div class="item-meta">${escHtml(meta)}</div>
+            </div>
+            <div class="item-amount ${amtClass}">${isIncome ? '+' : '-'}${formatAmount(e.amount, e.currency)}</div>
+            <button class="item-delete" onclick="deleteExpense(${e.id})" title="${t('delete_confirm')}">✕</button>
+          </div>`;
+      });
     });
     html += '</div>';
   });
