@@ -170,7 +170,7 @@ _NOTE_BLOCK_ANYWHERE = {
     "июня","июля","августа","сентября","октября","ноября","декабря",
     "monday","tuesday","wednesday","thursday","friday","saturday","sunday",
     "tomorrow","today","january","february","march","april","may","june","july",
-    "august","september","october","november","december","напомни","remind",
+    "august","september","october","november","december","напомни","напомн","напомин","напоминалк","напоминаю","remind",
     "утра","дня","вечера","ночи","часов","минут","am","pm","будильник","alarm",
     "не забудь","забудь","встреча","встречу","meeting","событие","event",
     "день рождения","birthday","праздник","поездка","перелёт","перелет","билет",

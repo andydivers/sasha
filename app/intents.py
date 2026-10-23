@@ -362,17 +362,66 @@ async def _handle_create_event(args: dict, lang: str, tz: str = "UTC", user_id: 
         return "Failed to create event. Make sure the service account has calendar access."
 
 
+_DELAY_UNITS = [
+    (re.compile(r"секунд|сек\b|seconds?|sec\b|s\b"), 1),
+    (re.compile(r"минут|мин\b|minutes?|min\b|m\b"), 60),
+    (re.compile(r"час|ч\b|hours?|hr\b|h\b"), 3600),
+    (re.compile(r"дн|день|дня|дней|days?|d\b"), 86400),
+    (re.compile(r"недел|week|w\b"), 604800),
+]
+_RU_SMALL_NUMS = {
+    "один": 1, "одну": 1, "одна": 1, "два": 2, "две": 2, "три": 3,
+    "четыре": 4, "пять": 5, "шесть": 6, "семь": 7, "восемь": 8,
+    "девять": 9, "десять": 10, "пятнадцать": 15, "двадцать": 20,
+    "тридцать": 30, "сорок": 40, "пятьдесят": 50, "пару": 2,
+}
+
+
 def _parse_delay(raw: str) -> int:
     raw = raw.lower().strip()
-    m = re.match(r"(\d+)\s*(m|min|h|hr|hour|d|day)s?", raw)
+
+    def _unit_mult(unit_text: str) -> int:
+        for pat, mult in _DELAY_UNITS:
+            if pat.search(unit_text):
+                return mult
+        return 0
+
+    # "сейчас", "now" → через минуту
+    if re.search(r"\b(сейчас|now)\b", raw):
+        return 60
+    # "через полчаса" / "half an hour"
+    if re.search(r"пол\s*часа|half an hour", raw):
+        return 1800
+
+    # Explicit number + unit anywhere: "через 2 часа", "in 30 minutes", "2h"
+    m = re.search(
+        r"(\d+)\s*(секунд\w*|сек\b|seconds?|sec\b|минут\w*|мин\b|minutes?|min\b|"
+        r"час\w*|ч\b|hours?|hr\b|h\b|дн\w*|день|дня|дней|days?|d\b|недел\w*|weeks?|w\b)",
+        raw,
+    )
+    has_delay_word = bool(re.search(r"через|спустя|in\s|later\b", raw))
     if m:
-        n = int(m.group(1))
-        unit = m.group(2)
-        if unit in ("h", "hr", "hour"):
-            return n * 3600
-        if unit in ("d", "day"):
-            return n * 86400
-        return n * 60
+        # "в 10 часов" is a time of day, not a delay — unless "через" is present
+        before = raw[max(0, m.start() - 4):m.start()]
+        is_time_of_day = re.search(r"\bв\s+$", before) and not has_delay_word
+        if not is_time_of_day:
+            mult = _unit_mult(m.group(2))
+            if mult:
+                return int(m.group(1)) * mult
+
+    # Word number + unit: "через два часа", "через час", "in an hour"
+    m = re.search(
+        r"(?:через|in|спустя)\s+(?:an?\s+)?([а-яё]+)?\s*"
+        r"(секунд\w*|сек\b|минут\w*|мин\b|час\w*|ч\b|hours?|hour|hr\b|minutes?|min\b|"
+        r"дн\w*|день|дня|дней|days?|day|недел\w*|weeks?|week)",
+        raw,
+    )
+    if m:
+        word = (m.group(1) or "").strip()
+        mult = _unit_mult(m.group(2))
+        if mult:
+            n = _RU_SMALL_NUMS.get(word, 1)
+            return n * mult
     raise ValueError(f"Can't parse: {raw}")
 
 
@@ -631,6 +680,12 @@ async def _handle_add_todo(args: dict, lang: str, user_id: int = 0) -> str:
         if lang == "ru":
             return "Что нужно сделать? Скажи, например: добавить задачу купить молоко"
         return "What needs to be done? Say: add task buy milk"
+    # A reminder request must never become a plain task
+    if re.search(r"напомн|напомин|напоминалк|напоминани|remind|будильник|alarm|не забудь", title.lower()):
+        when = args.get("when", "")
+        if lang == "ru":
+            return f"⏰ Это напоминание, а не задача. Установи его: «напомни {title} когда»."
+        return f"⏰ This is a reminder, not a task. Set it with: «remind me {title} when»."
     try:
         await add_todo(user_id, title)
     except Exception as e:
