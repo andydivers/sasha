@@ -485,6 +485,101 @@ body {
   font-size: 12px;
   color: var(--text3);
 }
+
+/* ─── Analytics ───────────────────────────────── */
+.an-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 10px;
+}
+.an-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text2);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 12px;
+}
+.donut-wrap {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.donut-svg { flex-shrink: 0; }
+.donut-total-label { font-size: 10px; fill: var(--text3); }
+.donut-total-value { font-size: 13px; fill: var(--text); font-weight: 700; }
+.legend { flex: 1; min-width: 170px; }
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 12px;
+}
+.legend-dot { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
+.legend-name {
+  flex: 1;
+  color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.legend-val { color: var(--text); font-weight: 600; font-size: 12px; }
+.legend-pct { color: var(--text3); width: 38px; text-align: right; font-size: 11px; }
+.an-bar-row { margin-bottom: 9px; }
+.an-bar-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 3px;
+}
+.an-bar-top span:first-child { color: var(--text2); }
+.an-bar-top span:last-child { color: var(--text3); }
+.an-bar { height: 7px; background: var(--surface2); border-radius: 4px; overflow: hidden; }
+.an-bar-fill { height: 100%; border-radius: 4px; }
+.daily-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 90px;
+  margin-top: 6px;
+}
+.daily-bar {
+  flex: 1;
+  background: var(--accent);
+  border-radius: 2px 2px 0 0;
+  min-height: 2px;
+  opacity: 0.85;
+}
+.daily-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--text3);
+  margin-top: 4px;
+}
+.top-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+.top-row:last-child { border-bottom: none; }
+.top-row .ti { font-size: 16px; }
+.top-row .tt {
+  flex: 1;
+  color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.top-row .tv { font-weight: 700; color: var(--text); }
+.top-row .tm { font-size: 11px; color: var(--text3); }
 </style>
 </head>
 <body>
@@ -524,7 +619,7 @@ if (!userId) {
 // ─── i18n ──────────────────────────────────────────
 const T = {
   en: {
-    tabs: ['Expenses', 'Plan'],
+    tabs: ['Expenses', 'Analytics', 'Plan'],
     total_spent: 'Spent this month',
     total_earned: 'Earned this month',
     balance: 'Balance',
@@ -541,6 +636,19 @@ const T = {
     no_events: 'No upcoming events',
     no_events_sub: 'Schedule meetings and events',
     by_category: 'By category',
+    an_spent_by_cat: 'Where money went',
+    an_income_by: 'Where money came from',
+    an_daily: 'Spending by day',
+    an_top: 'Biggest expenses',
+    an_empty: 'No data for this month',
+    an_empty_sub: 'Add expenses to see analytics',
+    an_total_spent: 'Total spent',
+    cat_food: 'Food', cat_transport: 'Transport', cat_housing: 'Housing',
+    cat_shopping: 'Shopping', cat_health: 'Health', cat_subs: 'Subscriptions',
+    cat_fun: 'Entertainment', cat_study: 'Education', cat_travel: 'Travel',
+    cat_other: 'Other',
+    inc_salary: 'Salary', inc_freelance: 'Freelance', inc_refund: 'Refund',
+    inc_gift: 'Gift', inc_other: 'Other income',
     delete_confirm: 'Delete this expense?',
     today: 'Today',
     yesterday: 'Yesterday',
@@ -557,7 +665,7 @@ const T = {
     cmd_income: '💚 "earned 5000"',
   },
   ru: {
-    tabs: ['Расходы', 'План'],
+    tabs: ['Расходы', 'Аналитика', 'План'],
     total_spent: 'Потрачено за месяц',
     total_earned: 'Заработано за месяц',
     balance: 'Баланс',
@@ -574,6 +682,19 @@ const T = {
     no_events: 'Событий нет',
     no_events_sub: 'Планируй встречи и события',
     by_category: 'По категориям',
+    an_spent_by_cat: 'Куда ушли деньги',
+    an_income_by: 'Откуда пришли деньги',
+    an_daily: 'Траты по дням',
+    an_top: 'Крупнейшие траты',
+    an_empty: 'Нет данных за этот месяц',
+    an_empty_sub: 'Добавь расходы, чтобы увидеть аналитику',
+    an_total_spent: 'Всего потрачено',
+    cat_food: 'Еда', cat_transport: 'Транспорт', cat_housing: 'Жильё',
+    cat_shopping: 'Покупки', cat_health: 'Здоровье', cat_subs: 'Подписки и связь',
+    cat_fun: 'Развлечения', cat_study: 'Обучение', cat_travel: 'Поездки',
+    cat_other: 'Прочее',
+    inc_salary: 'Зарплата', inc_freelance: 'Фриланс', inc_refund: 'Возврат',
+    inc_gift: 'Подарок', inc_other: 'Прочий доход',
     delete_confirm: 'Удалить этот расход?',
     today: 'Сегодня',
     yesterday: 'Вчера',
@@ -590,7 +711,7 @@ const T = {
     cmd_income: '💚 "получил 5000₽"',
   },
   es: {
-    tabs: ['Gastos', 'Plan'],
+    tabs: ['Gastos', 'Análisis', 'Plan'],
     total_spent: 'Gastado este mes',
     total_earned: 'Ganado este mes',
     balance: 'Balance',
@@ -607,6 +728,19 @@ const T = {
     no_events: 'Sin eventos',
     no_events_sub: 'Programa reuniones y eventos',
     by_category: 'Por categoría',
+    an_spent_by_cat: 'A dónde fue el dinero',
+    an_income_by: 'De dónde vino el dinero',
+    an_daily: 'Gastos por día',
+    an_top: 'Mayores gastos',
+    an_empty: 'Sin datos este mes',
+    an_empty_sub: 'Añade gastos para ver el análisis',
+    an_total_spent: 'Total gastado',
+    cat_food: 'Comida', cat_transport: 'Transporte', cat_housing: 'Vivienda',
+    cat_shopping: 'Compras', cat_health: 'Salud', cat_subs: 'Suscripciones',
+    cat_fun: 'Ocio', cat_study: 'Educación', cat_travel: 'Viajes',
+    cat_other: 'Otros',
+    inc_salary: 'Salario', inc_freelance: 'Freelance', inc_refund: 'Reembolso',
+    inc_gift: 'Regalo', inc_other: 'Otros ingresos',
     delete_confirm: 'Eliminar este gasto?',
     today: 'Hoy',
     yesterday: 'Ayer',
@@ -741,6 +875,39 @@ function getItemIcon(desc, cat) {
   return '💰';
 }
 
+// ─── Analytics categories ─────────────────────────
+const SPEND_CATS = [
+  { key: 'travel',    icon: '✈️', color: '#74c0fc', re: /перелёт|перелет|билет|виза|отел|бронь|поездк|flight|ticket|visa|hotel|booking|trip/i },
+  { key: 'housing',   icon: '🏠', color: '#a29bfe', re: /жиль|аренд|квартир|коммунал|hostel|airbnb|rent|housing|utilit/i },
+  { key: 'food',      icon: '🍔', color: '#ffa94d', re: /ед[аыу]|обед|ужин|завтрак|кофе|кафе|ресторан|продукт|супермаркет|winmart|food|lunch|dinner|breakfast|coffee|grocery|restaurant|meal|cafe/i },
+  { key: 'transport', icon: '🚕', color: '#ff6b6b', re: /такси|дорог|транспорт|uber|grab|метро|автобус|бензин|проезд|taxi|transport|fuel|gas|bus|metro/i },
+  { key: 'subs',      icon: '📱', color: '#51cf66', re: /подписк|интернет|связ|телефон|мобил|netflix|spotify|icloud|subscription|internet|mobile|phone/i },
+  { key: 'health',    icon: '💊', color: '#fd79a8', re: /аптек|врач|медиц|клиник|анализ|health|pharmacy|doctor|clinic|medic/i },
+  { key: 'shopping',  icon: '🛍', color: '#fdcb6e', re: /покупк|магазин|одежд|обув|техник|shop|clothes|purchase|store/i },
+  { key: 'fun',       icon: '🎬', color: '#6c5ce7', re: /кино|развлеч|игр|бар|movie|entertainment|game|bar|concert/i },
+  { key: 'study',     icon: '📚', color: '#00cec9', re: /курс|обучен|книг|учеб|book|course|study|education/i },
+  { key: 'other',     icon: '💰', color: '#5c5c6e', re: /$^/ },
+];
+
+const INCOME_CATS = [
+  { key: 'salary',    icon: '💼', color: '#51cf66', re: /зарплат|оклад|salary|wage|paycheck/i },
+  { key: 'freelance', icon: '💻', color: '#74c0fc', re: /фриланс|проект|заказ|клиент|freelance|project|client|upwork/i },
+  { key: 'refund',    icon: '🔁', color: '#a29bfe', re: /возврат|кэшбэк|кэшбек|refund|cashback/i },
+  { key: 'gift',      icon: '🎁', color: '#fd79a8', re: /подар|gift/i },
+  { key: 'other',     icon: '💵', color: '#6c5ce7', re: /$^/ },
+];
+
+function _matchCat(defs, desc) {
+  const s = (desc || '').toLowerCase();
+  for (const d of defs) {
+    if (d.re.test(s)) return d;
+  }
+  return defs[defs.length - 1];
+}
+
+function detectCategory(desc) { return _matchCat(SPEND_CATS, desc); }
+function detectIncome(desc) { return _matchCat(INCOME_CATS, desc); }
+
 // ─── Exchange rates (client-side cache) ───────────
 let _ratesCache = null;
 let _ratesCacheTime = 0;
@@ -845,7 +1012,7 @@ function computeStats() {
         monthEarned += num;
       } else {
         monthSpent += num;
-        const cat = e.description?.split(' ')[0] || 'other';
+        const cat = t('cat_' + detectCategory(e.description).key);
         categoryTotals[cat] = (categoryTotals[cat] || 0) + num;
       }
     }
@@ -883,7 +1050,7 @@ function renderSummary() {
 }
 
 function renderTabs() {
-  const tabIds = ['expenses', 'plan'];
+  const tabIds = ['expenses', 'analytics', 'plan'];
   document.getElementById('tabs').innerHTML = t('tabs').map((name, i) =>
     `<button class="tab${tabIds[i] === currentTab ? ' active' : ''}" onclick="switchTab('${tabIds[i]}')">${name}</button>`
   ).join('');
@@ -1104,9 +1271,161 @@ function loadPlan() {
   setContent(html);
 }
 
+function loadAnalytics() {
+  const { start, end } = getMonthRange(_viewMonth);
+  const items = (window._data?.expenses || []).filter(e => {
+    const d = new Date(e.created_at || 0);
+    return d >= start && d < end;
+  });
+
+  if (!items.length) {
+    setContent(emptyState('📊', t('an_empty'), t('an_empty_sub')));
+    return;
+  }
+
+  const baseCur = window._baseCurrency || 'USD';
+  const rates = _ratesCache;
+  const spendTotals = {};
+  const incTotals = {};
+  const daily = {};
+  const allExpenses = [];
+  let totalSpent = 0;
+  let totalIncome = 0;
+
+  items.forEach(e => {
+    const raw = parseAmountNum(e.amount);
+    if (!raw) return;
+    const eCur = (e.currency || '').toUpperCase() || baseCur;
+    const num = convertToBase(raw, eCur, baseCur, rates);
+    const isIncome = (e.category || '') === 'income';
+    const d = new Date(e.created_at || 0);
+    if (isIncome) {
+      totalIncome += num;
+      const def = detectIncome(e.description);
+      incTotals[def.key] = (incTotals[def.key] || 0) + num;
+    } else {
+      totalSpent += num;
+      const def = detectCategory(e.description);
+      spendTotals[def.key] = (spendTotals[def.key] || 0) + num;
+      const day = d.getDate();
+      daily[day] = (daily[day] || 0) + num;
+      allExpenses.push({ e, num, def });
+    }
+  });
+
+  const segs = Object.entries(spendTotals).map(([key, val]) => {
+    const def = SPEND_CATS.find(d => d.key === key) || SPEND_CATS[SPEND_CATS.length - 1];
+    return { key, val, def };
+  }).sort((a, b) => b.val - a.val);
+
+  const incSegs = Object.entries(incTotals).map(([key, val]) => {
+    const def = INCOME_CATS.find(d => d.key === key) || INCOME_CATS[INCOME_CATS.length - 1];
+    return { key, val, def };
+  }).sort((a, b) => b.val - a.val);
+
+  const size = 170;
+  const thick = 24;
+  const r = (size - thick) / 2;
+  const circ = 2 * Math.PI * r;
+  let offset = 0;
+  let arcs = '';
+  segs.forEach(s => {
+    const len = totalSpent ? (s.val / totalSpent) * circ : 0;
+    if (len <= 0) return;
+    arcs += `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${s.def.color}" stroke-width="${thick}" stroke-dasharray="${len} ${circ - len}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${size / 2} ${size / 2})" />`;
+    offset += len;
+  });
+
+  function compact(v) {
+    const n = Math.round(v);
+    if (n >= 1000000) return (n / 1000000).toFixed(1).replace('.0', '') + 'M';
+    if (n >= 10000) return Math.round(n / 1000) + 'k';
+    return n.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US');
+  }
+
+  const donut = `
+    <svg class="donut-svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="flex-shrink:0">
+      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--surface2)" stroke-width="${thick}" />
+      ${arcs}
+      <text x="50%" y="46%" text-anchor="middle" class="donut-total-label">${escHtml(t('an_total_spent'))}</text>
+      <text x="50%" y="56%" text-anchor="middle" class="donut-total-value">${compact(totalSpent)} ${escHtml(currencySym(baseCur))}</text>
+    </svg>`;
+
+  const legend = segs.map(s => {
+    const pct = totalSpent ? Math.round((s.val / totalSpent) * 100) : 0;
+    return `<div class="legend-row">
+      <span class="legend-dot" style="background:${s.def.color}"></span>
+      <span class="legend-name">${escHtml(s.def.icon + ' ' + t('cat_' + s.key))}</span>
+      <span class="legend-val">${formatAmount(s.val, baseCur)}</span>
+      <span class="legend-pct">${pct}%</span>
+    </div>`;
+  }).join('');
+
+  const maxInc = incSegs.length ? incSegs[0].val : 0;
+  const incHtml = incSegs.map(s => {
+    const pct = maxInc ? Math.round((s.val / maxInc) * 100) : 0;
+    return `<div class="an-bar-row">
+      <div class="an-bar-top"><span>${escHtml(s.def.icon + ' ' + t('inc_' + s.key))}</span><span>${formatAmount(s.val, baseCur)}</span></div>
+      <div class="an-bar"><div class="an-bar-fill" style="width:${Math.max(pct, 2)}%;background:${s.def.color}"></div></div>
+    </div>`;
+  }).join('');
+
+  const daysInMonth = new Date(end.getFullYear(), end.getMonth(), 0).getDate();
+  const maxDay = Math.max(1, ...Object.values(daily));
+  let bars = '';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const v = daily[d] || 0;
+    const h = Math.round((v / maxDay) * 80);
+    bars += `<div class="daily-bar" style="height:${v > 0 ? Math.max(h, 3) : 1}px" title="${d}: ${escHtml(formatAmount(v, baseCur))}"></div>`;
+  }
+
+  const topHtml = allExpenses
+    .sort((a, b) => b.num - a.num)
+    .slice(0, 5)
+    .map(x => {
+      const title = (x.e.description || '').slice(0, 60);
+      const when = new Date(x.e.created_at || 0)
+        .toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'short' });
+      return `<div class="top-row">
+        <span class="ti">${x.def.icon}</span>
+        <span class="tt">${escHtml(title)}</span>
+        <span class="tm">${escHtml(when)}</span>
+        <span class="tv">${formatAmount(x.num, baseCur)}</span>
+      </div>`;
+    }).join('');
+
+  let html = '';
+  if (segs.length) {
+    html += `<div class="an-card">
+      <div class="an-title">${escHtml(t('an_spent_by_cat'))}</div>
+      <div class="donut-wrap">${donut}<div class="legend">${legend}</div></div>
+    </div>`;
+  }
+  if (incSegs.length) {
+    html += `<div class="an-card">
+      <div class="an-title">${escHtml(t('an_income_by'))}</div>
+      ${incHtml}
+    </div>`;
+  }
+  html += `<div class="an-card">
+    <div class="an-title">${escHtml(t('an_daily'))}</div>
+    <div class="daily-chart">${bars}</div>
+    <div class="daily-labels"><span>1</span><span>${Math.ceil(daysInMonth / 2)}</span><span>${daysInMonth}</span></div>
+  </div>`;
+  if (topHtml) {
+    html += `<div class="an-card">
+      <div class="an-title">${escHtml(t('an_top'))}</div>
+      ${topHtml}
+    </div>`;
+  }
+
+  setContent(html);
+}
+
 function loadSection(name) {
   switch(name) {
     case 'expenses': loadExpenses(); break;
+    case 'analytics': loadAnalytics(); break;
     case 'plan': loadPlan(); break;
   }
 }
