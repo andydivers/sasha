@@ -21,6 +21,7 @@ class Config:
     supabase_key: str = field(default_factory=lambda: os.getenv("SUPABASE_KEY", ""))
     usdc_address: str = field(default_factory=lambda: os.getenv("USDC_ADDRESS", ""))
     etherscan_api_key: str = field(default_factory=lambda: os.getenv("ETHERSCAN_API_KEY", ""))
+    cartesia_api_key: str = field(default_factory=lambda: os.getenv("CARTESIA_API_KEY", ""))
     app_url: str = field(default_factory=lambda: os.getenv("RENDER_EXTERNAL_URL", "") or os.getenv("APP_URL", ""))
     port: int = field(default_factory=lambda: int(os.getenv("PORT", "8000")))
 

@@ -139,6 +139,96 @@ async def generate_digest(user_id: int, lang: str = "en") -> str:
     return "\n".join(lines)
 
 
+def _digest_amount(raw) -> tuple[float, str]:
+    """Parse a stored amount ('1,500' / '1500.50' / '300₽') -> (value, hint_currency)."""
+    import re as _re
+    s = str(raw or "")
+    hint = ""
+    if "₽" in s:
+        hint = "RUB"
+    elif "฿" in s:
+        hint = "THB"
+    elif "$" in s:
+        hint = "USD"
+    elif "€" in s:
+        hint = "EUR"
+    elif "₫" in s:
+        hint = "VND"
+    s = _re.sub(r"[^\d.,]", "", s)
+    if not s:
+        return 0.0, hint
+    if "," in s and "." in s:
+        s = s.replace(",", "")
+    elif "," in s:
+        head, _, tail = s.rpartition(",")
+        s = head + "." + tail if len(tail) in (1, 2) else s.replace(",", "")
+    try:
+        return float(s), hint
+    except ValueError:
+        return 0.0, hint
+
+
+async def generate_digest_speech(user_id: int, lang: str = "en") -> str:
+    """Short spoken version of the daily digest (Cartesia TTS)."""
+    from app.voice import spoken_currency
+
+    ru = lang == "ru"
+    expenses = await get_yesterday_expenses(user_id)
+    todos = await get_todos(user_id)
+
+    parts: list[str] = []
+    parts.append("Доброе утро!" if ru else "Good morning!")
+
+    # Yesterday's spending: total per currency + a few item names
+    totals: dict[str, float] = {}
+    items: list[str] = []
+    for e in expenses:
+        val, hint = _digest_amount(e.get("amount"))
+        cur = (e.get("currency") or hint or "").upper()
+        if val:
+            totals[cur] = totals.get(cur, 0.0) + val
+        desc = str(e.get("description") or "").strip()
+        if desc and len(items) < 3:
+            items.append(desc)
+    if totals:
+        money = []
+        for cur, val in totals.items():
+            num = f"{val:,.0f}".replace(",", " ")
+            money.append(f"{num} {spoken_currency(cur, lang)}".strip())
+        total_txt = ", ".join(money)
+        if ru:
+            line = f"Вчера расходы: {total_txt}."
+        else:
+            line = f"Yesterday's spending: {total_txt}."
+        if items:
+            line += (" Например: " if ru else " For example: ") + ", ".join(items) + "."
+        parts.append(line)
+    else:
+        parts.append("Вчера расходов не было." if ru else "No expenses yesterday.")
+
+    # Today's tasks
+    if todos:
+        titles = [str(t.get("title") or "").strip() for t in todos[:3]]
+        titles = [x for x in titles if x]
+        more = len(todos) - len(titles)
+        if ru:
+            line = f"Задачи на сегодня: {', '.join(titles)}"
+            if more > 0:
+                line += f", и ещё {more}"
+            line += "."
+        else:
+            line = f"Tasks for today: {', '.join(titles)}"
+            if more > 0:
+                line += f", plus {more} more"
+            line += "."
+        parts.append(line)
+    else:
+        parts.append("Все задачи выполнены." if ru else "All tasks are done.")
+
+    parts.append("Хорошего дня!" if ru else "Have a great day!")
+    return " ".join(parts)
+
+
 def is_digest_due(user_tz: str | None, digest_time: str) -> bool:
     if not user_tz or user_tz == "UTC":
         return False

@@ -9,6 +9,8 @@ from aiogram.types import Update
 
 from app.config import Config
 from app.bot import create_bot, create_dispatcher
+from app.cartesia_client import init_cartesia, is_ready as cartesia_ready
+from app.voice import send_voice as send_voice_message, is_voice_enabled, is_audio_digest_enabled
 from app.database import init_db, get_due_reminders, mark_reminder_done, get_pending_payments, confirm_payment, is_payment_confirmed, expire_old_payments
 from app.sheets_client import init_sheets, is_ready as sheets_ready
 from app.calendar_client import init_calendar, is_ready as calendar_ready
@@ -53,6 +55,7 @@ async def lifespan(app: FastAPI):
             logger.info("Calendar initialized")
         except Exception as e:
             logger.warning("Calendar init failed: %s", e)
+    init_cartesia(config.cartesia_api_key)
     try:
         dashboard_url = (config.webhook_url.replace("/webhook", "/dashboard") if config.webhook_url else "https://sasha-dbgw.onrender.com/dashboard")
         from aiogram.types import MenuButtonWebApp, WebAppInfo, BotCommand
@@ -64,6 +67,7 @@ async def lifespan(app: FastAPI):
             BotCommand(command="undo", description="↩️ Delete last entry"),
             BotCommand(command="export", description="📁 Export CSV"),
             BotCommand(command="digest", description="📊 Spending summary"),
+            BotCommand(command="voice", description="🎙 Voice settings"),
             BotCommand(command="todo", description="📝 Add task"),
             BotCommand(command="tz", description="🕐 Set timezone"),
             BotCommand(command="currency", description="💱 Set currency"),
@@ -90,6 +94,10 @@ async def lifespan(app: FastAPI):
                         label = "Напоминание" if lang == "ru" else "Reminder"
                         await bot.send_message(chat_id=r["user_id"], text=f"⏰ <b>{label}:</b> {msg}")
                         await mark_reminder_done(r["id"])
+                        # Spoken reminder (in the user's own voice when cloned)
+                        if cartesia_ready() and await is_voice_enabled(r["user_id"]):
+                            speech = f"{label}: {msg}"
+                            await send_voice_message(bot, r["user_id"], speech, lang, r["user_id"])
                     except Exception as e:
                         logger.warning("Failed to send reminder to %s: %s", r["user_id"], e)
             except Exception as e:
@@ -171,6 +179,10 @@ async def lifespan(app: FastAPI):
                             await bot.pin_chat_message(chat_id=uid, message_id=msg.message_id)
                             sent_today.add(uid)
                             logger.info("Digest sent to user %s", uid)
+                            if cartesia_ready() and await is_audio_digest_enabled(uid):
+                                from app.digest import generate_digest_speech
+                                speech = await generate_digest_speech(uid, lang)
+                                await send_voice_message(bot, uid, speech, lang, uid)
                         except Exception as e:
                             logger.warning("Failed to send digest to %s: %s", uid, e)
             except Exception as e:
@@ -375,6 +387,7 @@ async def health():
             "supabase": bool(config.supabase_url and config.supabase_key),
             "sheets": sheets_ready(),
             "calendar": calendar_ready(),
+            "cartesia": cartesia_ready(),
         },
     }
 

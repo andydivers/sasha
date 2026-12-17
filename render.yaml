@@ -14,7 +14,9 @@ services:
         sync: false
       - key: SUPABASE_KEY
         sync: false
+      - key: CARTESIA_API_KEY
+        sync: false
       - key: APP_URL
-        value: https://sasha.onrender.com
+        value: https://sasha-dbgw.onrender.com
       - key: PORT
         value: 8000

@@ -20,6 +20,21 @@ from app.calendar_client import list_events, delete_event, get_calendar_link, is
 from app.crypto_client import check_usdc_evm, NETWORKS
 from app.i18n import t, TRANSLATIONS
 from app.tasklist import extract_task_list
+from app import cartesia_client as cartesia
+from app.voice import (
+    send_voice as send_voice_message,
+    is_voice_enabled,
+    set_voice_enabled,
+    is_audio_digest_enabled,
+    set_audio_digest_enabled,
+    get_chosen_voice_id,
+    set_chosen_voice_id,
+    get_cloned_voice_id,
+    set_cloned_voice_id,
+    get_effective_voice_id,
+    cartesia_lang,
+    saved_items_speech,
+)
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -888,6 +903,313 @@ async def cmd_sync(message: types.Message):
             await message.answer(f"Sync error: {e}")
 
 
+# ─── Voice settings (Cartesia) ───────────────────────────────────────
+
+_clone_pending: set[int] = set()
+
+
+async def _maybe_voice_reply(bot: Bot, message: types.Message, speech: str, lang: str, user_id: int | None = None) -> None:
+    """Reply with a voice message to a voice message (private chats only)."""
+    if _is_group(message):
+        return
+    if not cartesia.is_ready():
+        return
+    uid = user_id or message.from_user.id
+    try:
+        if not await is_voice_enabled(uid):
+            return
+    except Exception:
+        return
+    speech = (speech or "").strip()
+    if not speech:
+        return
+    try:
+        await bot.send_chat_action(message.chat.id, "record_voice")
+    except Exception:
+        pass
+    await send_voice_message(bot, message.chat.id, speech, lang, uid)
+
+
+def _voice_menu_text(lang: str, voice_enabled: bool, audio_digest: bool, chosen_name: str, cloned: bool) -> str:
+    on, off = ("вкл", "выкл") if lang == "ru" else ("on", "off")
+    if lang == "ru":
+        cur = "мой голос (клон)" if cloned else (chosen_name or "по умолчанию")
+        return (
+            "🎙 <b>Голос Саши</b>\n\n"
+            f"🔊 Голос бота: <b>{on if voice_enabled else off}</b>\n"
+            "На голосовые сообщения отвечаю голосом, напоминания озвучиваю.\n\n"
+            f"📅 Аудио-брифинг: <b>{on if audio_digest else off}</b>\n"
+            "Ежедневный дайджест приходит текстом и голосом.\n\n"
+            f"Сейчас говорит: <b>{cur}</b>\n\n"
+            "Выбери голос кнопкой — пришлю пример. Свой голос: запиши голосовое "
+            "на 20–40 секунд обычным голосом без шума и музыки."
+        )
+    cur = "my voice (clone)" if cloned else (chosen_name or "default")
+    return (
+        "🎙 <b>Sasha's voice</b>\n\n"
+        f"🔊 Bot voice: <b>{on if voice_enabled else off}</b>\n"
+        "I reply with voice to voice messages and speak reminders aloud.\n\n"
+        f"📅 Audio digest: <b>{on if audio_digest else off}</b>\n"
+        "The daily digest arrives as text and voice.\n\n"
+        f"Speaking now: <b>{cur}</b>\n\n"
+        "Tap a voice to preview it. To use your own voice: record a 20–40 second "
+        "voice message in a quiet room, natural tone."
+    )
+
+
+async def _voice_keyboard(user_id: int, lang: str):
+    voice_enabled = await is_voice_enabled(user_id)
+    audio_digest = await is_audio_digest_enabled(user_id)
+    cloned = await get_cloned_voice_id(user_id)
+    chosen_id = await get_chosen_voice_id(user_id, lang)
+    ru = lang == "ru"
+    on, off = ("ВКЛ", "ВЫКЛ") if ru else ("ON", "OFF")
+
+    rows: list[list] = []
+    rows.append([InlineKeyboardButton(
+        text=(f"🔊 Голос бота: {on if voice_enabled else off}" if ru else f"🔊 Bot voice: {on if voice_enabled else off}"),
+        callback_data="vc:tog",
+    )])
+    rows.append([InlineKeyboardButton(
+        text=(f"📅 Аудио-брифинг: {on if audio_digest else off}" if ru else f"📅 Audio digest: {on if audio_digest else off}"),
+        callback_data="vc:dg",
+    )])
+    voices = cartesia.voices_for_lang(lang)
+    row: list = []
+    for i, v in enumerate(voices):
+        label = v.get("label_ru" if ru else "label_en", v["name"])
+        mark = "✅ " if (v["id"] == chosen_id and not cloned) else ""
+        row.append(InlineKeyboardButton(text=mark + label, callback_data=f"vc:pick:{i}"))
+        if len(row) == 1:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    if cloned:
+        rows.append([InlineKeyboardButton(
+            text=("🎤 Мой голос: активен (убрать)" if ru else "🎤 My voice: active (remove)"),
+            callback_data="vc:delclone",
+        )])
+    else:
+        rows.append([InlineKeyboardButton(
+            text=("🎤 Записать мой голос (клон)" if ru else "🎤 Record my voice (clone)"),
+            callback_data="vc:clone",
+        )])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def _show_voice_menu(message_or_callback, lang: str, edit: bool = False):
+    if edit and hasattr(message_or_callback, "edit_text"):
+        uid = message_or_callback.from_user.id
+        text = _voice_menu_text(
+            lang,
+            await is_voice_enabled(uid),
+            await is_audio_digest_enabled(uid),
+            cartesia.voice_name(await get_chosen_voice_id(uid, lang)),
+            bool(await get_cloned_voice_id(uid)),
+        )
+        await message_or_callback.edit_text(text, parse_mode="HTML", reply_markup=await _voice_keyboard(uid, lang))
+    else:
+        uid = message_or_callback.from_user.id
+        text = _voice_menu_text(
+            lang,
+            await is_voice_enabled(uid),
+            await is_audio_digest_enabled(uid),
+            cartesia.voice_name(await get_chosen_voice_id(uid, lang)),
+            bool(await get_cloned_voice_id(uid)),
+        )
+        await message_or_callback.answer(text, parse_mode="HTML", reply_markup=await _voice_keyboard(uid, lang))
+
+
+@router.message(Command("voice"))
+async def cmd_voice(message: types.Message):
+    lang = await get_lang(message.from_user.id)
+    if not cartesia.is_ready():
+        if lang == "ru":
+            await message.answer("🎙 Голосовые функции ещё не подключены (нет CARTESIA_API_KEY).")
+        else:
+            await message.answer("🎙 Voice features are not configured yet (CARTESIA_API_KEY is missing).")
+        return
+    await _show_voice_menu(message, lang)
+
+
+@router.message(Command("myvoice"))
+async def cmd_myvoice(message: types.Message):
+    lang = await get_lang(message.from_user.id)
+    await _start_voice_clone(message, lang)
+
+
+async def _start_voice_clone(message: types.Message, lang: str, uid: int | None = None):
+    if not cartesia.is_ready():
+        if lang == "ru":
+            await message.answer("🎙 Голосовые функции ещё не подключены.")
+        else:
+            await message.answer("🎙 Voice features are not configured yet.")
+        return
+    uid = uid or message.from_user.id
+    _clone_pending.add(uid)
+    if lang == "ru":
+        await message.answer(
+            "🎤 <b>Клон твоего голоса</b>\n\n"
+            "Запиши голосовое сообщение на 20–40 секунд: обычным голосом, в тихой комнате, "
+            "без музыки и эха. Скажи пару фраз своими словами — как в обычном разговоре.\n\n"
+            "Просто нажми микрофон и отправь. Я клонирую голос, и напоминания, ответы и "
+            "брифинг будут звучать твоим голосом.\n\n"
+            "<i>Голос хранится приватно и используется только для тебя.</i>"
+        )
+    else:
+        await message.answer(
+            "🎤 <b>Your voice clone</b>\n\n"
+            "Record a 20–40 second voice message: natural tone, quiet room, no music or echo. "
+            "Say a few phrases in your own words.\n\n"
+            "Just tap the mic and send. I'll clone it and your reminders, replies and briefing "
+            "will sound in your voice.\n\n"
+            "<i>The voice is private and used only for you.</i>"
+        )
+
+
+async def _handle_voice_clone(message: types.Message, bot: Bot, audio_bytes: bytes, lang: str) -> bool:
+    """Consume a voice message as a clone sample. Returns True when handled."""
+    uid = message.from_user.id
+    ru = lang == "ru"
+    duration = getattr(message.voice, "duration", 0) or 0
+    if duration and duration < 5:
+        if ru:
+            await message.answer("🎤 Слишком короткая запись. Нужно 20–40 секунд — запиши ещё раз.")
+        else:
+            await message.answer("🎤 Too short. Please record 20–40 seconds and send again.")
+        return True
+    if duration and duration > 80:
+        if ru:
+            await message.answer("🎤 Запись длиннее минуты. Пришли голосовое до 60 секунд.")
+        else:
+            await message.answer("🎤 That clip is longer than a minute. Please send up to 60 seconds.")
+        return True
+    _clone_pending.discard(uid)
+    await message.answer("🎤 Обрабатываю голос…" if ru else "🎤 Cloning your voice…")
+    try:
+        old = await get_cloned_voice_id(uid)
+        voice_id = await cartesia.clone_voice(
+            audio_bytes,
+            name=f"sasha_{uid}",
+            lang=cartesia_lang(lang),
+            filename="voice.ogg",
+        )
+        await set_cloned_voice_id(uid, voice_id)
+        if old and old != voice_id:
+            try:
+                await cartesia.delete_voice(old)
+            except Exception:
+                pass
+    except cartesia.CartesiaError as e:
+        logger.warning("Voice clone failed for %s: %s", uid, e)
+        if e.status_code in (401, 402, 403):
+            if ru:
+                await message.answer(
+                    "⚠️ Клонирование голоса недоступно на текущем тарифе Cartesia (нужен план Pro или выше). "
+                    "Голосовые ответы и выбор голоса работают."
+                )
+            else:
+                await message.answer(
+                    "⚠️ Voice cloning is not available on the current Cartesia plan (Pro or higher is required). "
+                    "Voice replies and voice selection still work."
+                )
+        else:
+            await message.answer(
+                "⚠️ Не получилось клонировать голос. Попробуй записать ещё раз в тихом месте." if ru
+                else "⚠️ Could not clone the voice. Try recording again in a quiet place."
+            )
+        return True
+    except Exception as e:
+        logger.error("Voice clone error for %s: %s", uid, e)
+        await message.answer(t(lang, "error"))
+        return True
+
+    sample = (
+        "Готово! Теперь я говорю твоим голосом. Так будут звучать напоминания, ответы и утренний брифинг."
+        if ru else
+        "Done! Now I speak in your voice. This is how reminders, replies and the morning briefing will sound."
+    )
+    if ru:
+        await message.answer(
+            "✅ <b>Голос клонирован!</b>\n\nТеперь напоминания, ответы и брифинг звучат твоим голосом.\n"
+            "Убрать клон: /voice → «Мой голос»."
+        )
+    else:
+        await message.answer(
+            "✅ <b>Voice cloned!</b>\n\nReminders, replies and your briefing now sound in your voice.\n"
+            "Remove it: /voice → \"My voice\"."
+        )
+    await send_voice_message(bot, message.chat.id, sample, lang, uid, voice_id=voice_id)
+    return True
+
+
+@router.callback_query(F.data.startswith("vc:"))
+async def on_voice_callback(callback: CallbackQuery, bot: Bot):
+    lang = await get_lang(callback.from_user.id)
+    uid = callback.from_user.id
+    data = callback.data or ""
+    try:
+        if data == "vc:tog":
+            new_val = not await is_voice_enabled(uid)
+            await set_voice_enabled(uid, new_val)
+            await callback.answer()
+            await _show_voice_menu(callback, lang, edit=True)
+            return
+
+        if data == "vc:dg":
+            new_val = not await is_audio_digest_enabled(uid)
+            await set_audio_digest_enabled(uid, new_val)
+            await callback.answer()
+            await _show_voice_menu(callback, lang, edit=True)
+            return
+
+        if data.startswith("vc:pick:"):
+            idx = int(data.rsplit(":", 1)[1])
+            voices = cartesia.voices_for_lang(lang)
+            if idx < 0 or idx >= len(voices):
+                await callback.answer()
+                return
+            v = voices[idx]
+            await set_chosen_voice_id(uid, v["id"])
+            await callback.answer(("Голос: " if lang == "ru" else "Voice: ") + v["name"])
+            await _show_voice_menu(callback, lang, edit=True)
+            # send a short preview in the selected voice
+            try:
+                await bot.send_chat_action(callback.message.chat.id, "record_voice")
+            except Exception:
+                pass
+            await send_voice_message(
+                bot, callback.message.chat.id, cartesia.sample_text(lang), lang, uid, voice_id=v["id"]
+            )
+            return
+
+        if data == "vc:clone":
+            await callback.answer()
+            await _start_voice_clone(callback.message, lang, uid=uid)
+            return
+
+        if data == "vc:delclone":
+            old = await get_cloned_voice_id(uid)
+            await set_cloned_voice_id(uid, None)
+            if old:
+                try:
+                    await cartesia.delete_voice(old)
+                except Exception:
+                    pass
+            await callback.answer("Готово" if lang == "ru" else "Done")
+            await _show_voice_menu(callback, lang, edit=True)
+            return
+
+        await callback.answer()
+    except Exception as e:
+        logger.error("Voice callback error: %s", e)
+        try:
+            await callback.answer("Ошибка" if lang == "ru" else "Error")
+        except Exception:
+            pass
+
+
 @router.message(Command("digest"))
 async def cmd_digest(message: types.Message):
     lang = await get_lang(message.from_user.id)
@@ -934,6 +1256,13 @@ async def cmd_digest(message: types.Message):
             await msg.pin()
         except Exception:
             pass
+        if cartesia.is_ready() and await is_audio_digest_enabled(user_id) and not _is_group(message):
+            try:
+                from app.digest import generate_digest_speech
+                speech = await generate_digest_speech(user_id, lang)
+                await send_voice_message(message.bot, message.chat.id, speech, lang, user_id)
+            except Exception as e:
+                logger.warning("Audio digest (now) failed: %s", e)
         return
 
     if cmd == "on":
@@ -1946,13 +2275,20 @@ async def handle_voice(message: types.Message, bot: Bot):
         if db_url:
             _sheet_cache[message.from_user.id] = db_url
 
-    await message.answer(t(lang, "thinking"))
+    is_clone_sample = message.from_user.id in _clone_pending and not _is_group(message)
+    if not is_clone_sample:
+        await message.answer(t(lang, "thinking"))
 
     try:
         voice = message.voice
         file = await bot.get_file(voice.file_id)
         buffer = await bot.download_file(file.file_path)
         audio_bytes = buffer.read()
+
+        # Voice clone sample (user tapped "Record my voice" / sent /myvoice)
+        if message.from_user.id in _clone_pending and not _is_group(message):
+            await _handle_voice_clone(message, bot, audio_bytes, lang)
+            return
 
         text = transcribe_audio(groq, audio_bytes, language=lang)
         if not text:
@@ -1978,6 +2314,7 @@ async def handle_voice(message: types.Message, bot: Bot):
         completed = await try_complete_pending_reminder(message.from_user.id, norm_text, lang, tz)
         if completed:
             await message.answer(completed + suffix)
+            await _maybe_voice_reply(bot, message, completed, lang)
             latency = 0
             await save_chat(message.from_user.id, text, completed, 0)
             return
@@ -1987,6 +2324,7 @@ async def handle_voice(message: types.Message, bot: Bot):
         if note_reply:
             note_heard = f"\n\n🎤 Вы сказали: «{heard_text}»"
             await message.answer(note_reply + suffix + note_heard)
+            await _maybe_voice_reply(bot, message, note_reply, lang)
             latency = 0
             await save_chat(message.from_user.id, text, note_reply, 0)
             return
@@ -2008,6 +2346,7 @@ async def handle_voice(message: types.Message, bot: Bot):
                 response_text += "\n" + conv
             response_text += heard
             await message.answer(response_text + suffix)
+            await _maybe_voice_reply(bot, message, saved_items_speech(saved_items, lang), lang)
             latency = 0
         else:
             result, latency, messages = detect_intent(groq, norm_text, lang=lang, chat_history=chat_history)
@@ -2024,6 +2363,7 @@ async def handle_voice(message: types.Message, bot: Bot):
                     os.unlink(path)
                 else:
                     await message.answer(response_text + suffix)
+                    await _maybe_voice_reply(bot, message, response_text, lang)
             else:
                 sheet_url = _sheet_cache.get(message.from_user.id)
                 all_responses = []
@@ -2066,6 +2406,7 @@ async def handle_voice(message: types.Message, bot: Bot):
                 response_text = all_responses[0] if len(all_responses) == 1 else "\n\n".join(all_responses) if all_responses else "Done."
                 if all_responses:
                     await message.answer(response_text + suffix + heard)
+                    await _maybe_voice_reply(bot, message, response_text, lang)
 
         await save_chat(message.from_user.id, text, response_text, int(latency * 1000))
         logger.info("Handled voice in %.2fs", latency)

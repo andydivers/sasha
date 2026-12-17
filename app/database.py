@@ -558,3 +558,45 @@ async def mark_seen_sheet_offer(user_id: int):
         get_db().table("users").upsert({"id": user_id, "has_seen_sheet_offer": True}, on_conflict="id").execute()
     except Exception as e:
         logger.warning("Failed to mark sheet offer: %s", e)
+
+
+# ─── User preferences (stored in events, latest event wins) ──────────
+
+_pref_cache: dict = {}
+
+
+async def get_user_pref(user_id: int, key: str, default=None):
+    """Latest value of a user preference. Values are stored as events
+    with event_type='pref_<key>' and event_data={'value': ...}."""
+    ck = (user_id, key)
+    if ck in _pref_cache:
+        return _pref_cache[ck]
+    try:
+        resp = (
+            get_db().table("events")
+            .select("event_data")
+            .eq("user_id", user_id)
+            .eq("event_type", f"pref_{key}")
+            .order("created_at", desc=True)
+            .limit(1)
+            .execute()
+        )
+        if resp.data:
+            val = (resp.data[0].get("event_data") or {}).get("value", default)
+            _pref_cache[ck] = val
+            return val
+    except Exception as e:
+        logger.warning("Failed to get pref %s: %s", key, e)
+    return default
+
+
+async def set_user_pref(user_id: int, key: str, value):
+    _pref_cache[(user_id, key)] = value
+    try:
+        get_db().table("events").insert({
+            "user_id": user_id,
+            "event_type": f"pref_{key}",
+            "event_data": {"value": value},
+        }).execute()
+    except Exception as e:
+        logger.warning("Failed to set pref %s: %s", key, e)
