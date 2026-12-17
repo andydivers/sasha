@@ -19,6 +19,7 @@ from app.sheets_client import init_sheets, read_sheet, write_sheet, append_row, 
 from app.calendar_client import list_events, delete_event, get_calendar_link, is_ready as calendar_ready
 from app.crypto_client import check_usdc_evm, NETWORKS
 from app.i18n import t, TRANSLATIONS
+from app.tasklist import extract_task_list
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -297,7 +298,7 @@ def _numwords_to_digits(text: str) -> str:
 _SPLIT_RE = re.compile(
     r"\s+(?:и\s+ещё|и|а\s+также|также|ещё|and|also|then|потом|затем|"
     r"y|e|et|und|e\s+mais|và|और|و|以及|和|そして|または|そして)\s+"
-    r"|\s*;\s*|,\s*(?!\d)",
+    r"|\s*;\s*|\n+|\s*,\s*(?!\d)",
     re.I,
 )
 
@@ -346,11 +347,52 @@ def _extract_amount(segment: str) -> str:
     return str(round(total, 2))
 
 
+def _ru_plural(n: int, forms: tuple[str, str, str]) -> str:
+    n = abs(n) % 100
+    if 11 <= n <= 19:
+        return forms[2]
+    d = n % 10
+    if d == 1:
+        return forms[0]
+    if 2 <= d <= 4:
+        return forms[1]
+    return forms[2]
+
+
+def _format_task_list_reply(tasks: list[str], lang: str) -> str:
+    n = len(tasks)
+    if lang == "ru":
+        word = _ru_plural(n, ("задача", "задачи", "задач"))
+        head = f"📝 Добавил в план {n} {word}:"
+    else:
+        head = f"📝 Added {n} task{'s' if n != 1 else ''} to your plan:"
+    return head + "\n" + "\n".join(f"☐ {title}" for title in tasks)
+
+
 async def _try_save_note_if_applicable(text: str, user_id: int, lang: str) -> str | None:
     """If the message is a plain text note (no digits, not a question/command),
-    save it as a task in the Plan automatically. Returns reply or None."""
+    save it as a task in the Plan automatically. A message that lists several
+    tasks (one per line, numbered, or dictated with commas) saves each one as a
+    separate task. Returns reply or None."""
     t = text.strip()
-    if not t or len(t) < 2 or re.search(r"\d", t):
+    if not t:
+        return None
+
+    # One message -> several tasks (typed list or dictated list)
+    task_list = extract_task_list(t)
+    if task_list:
+        saved: list[str] = []
+        for title in task_list:
+            try:
+                await add_todo(user_id, title)
+                saved.append(title)
+            except Exception as e:
+                logger.error("Auto-save task list failed for user %s: %s", user_id, e)
+        if saved:
+            return _format_task_list_reply(saved, lang)
+        return None
+
+    if len(t) < 2 or re.search(r"\d", t):
         return None
     lowered = t.lower()
     # Location / timezone statements go to the LLM (track_movement / tz)
@@ -1161,7 +1203,14 @@ async def cmd_todo(message: types.Message):
     lang = await get_lang(message.from_user.id)
     parts = message.text.split(maxsplit=1)
     if len(parts) >= 2:
-        title = parts[1].strip()
+        raw = parts[1].strip()
+        tasks = extract_task_list(raw)
+        if tasks:
+            for title in tasks:
+                await add_todo(message.from_user.id, title)
+            await message.answer(_format_task_list_reply(tasks, lang))
+            return
+        title = raw
         await add_todo(message.from_user.id, title)
         if lang == "ru":
             await message.answer(f"✅ Задача добавлена: {title}")

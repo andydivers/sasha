@@ -245,7 +245,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "add_todo",
-            "description": "Add a task or to-do item. Call this when user says 'add task', 'remind me to', 'I need to', or mentions something they need to do later.",
+            "description": "Add a task or to-do item. Call this when user says 'add task', 'I need to', or mentions something they need to do later. If the user lists SEVERAL tasks in one message (dictated list, lines, commas), call add_todo ONCE PER TASK, one title per task, without numbering.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -393,6 +393,7 @@ def build_system_prompt(lang: str) -> str:
     base += "\n- Use only valid ISO currency codes for the currency parameter: USD, EUR, RUB, GBP, THB, VND, CNY, JPY, KRW, INR, AED, BRL. Never invent codes like 'донга' or 'KHR' for 'донг'."
     base += "\n- IMPORTANT: If user mentions MULTIPLE expenses in one message (e.g., 'еда 150 бат, хостинг 600 рублей'), call add_expense SEPARATELY for EACH item. Each expense must have its own currency."
     base += "\n- If user mentions a task or something to do later, call add_todo."
+    base += "\n- If the user dictates or writes a LIST of tasks in one message (e.g. 'задачи: позвонить в банк, купить хлеб, написать отчёт' or several lines), call add_todo SEPARATELY for EACH task, one call per task, with a short clean title (no bullets, no numbers). Never merge the list into one task and never call add_expense for it."
     base += "\n- If user says where they are, call track_movement AND set_timezone_by_location."
     base += "\n- For events/meetings, call create_event."
     base += "\n- For reminders, call set_reminder. NEVER call add_expense/add_income/add_todo when the user asks to be reminded (напомни/напоминание/remind me/напомни что) — always set_reminder with a correct 'when' like 'завтра 9 утра', 'через 2 часа', '31 августа'."
